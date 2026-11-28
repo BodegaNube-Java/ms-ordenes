@@ -52,14 +52,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Convertir nombre de imagen a minusculas
+        id: lower
+        run: echo "repo=$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+      
       - name: Construir y subir imagen Docker a GHCR
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:1.0.0
+           ${{ env.REGISTRY }}/${{ steps.lower.outputs.repo }}:latest
+           ${{ env.REGISTRY }}/${{ steps.lower.outputs.repo }}:1.0.0
 
       - name: Copiar docker-compose.yml al Manager de Swarm
         env:
