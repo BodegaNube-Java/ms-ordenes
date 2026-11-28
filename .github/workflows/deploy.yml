@@ -1,63 +1,86 @@
-name: Pipeline CI/CD Completo - Microservicio Java 21
+name: Pipeline CI/CD Completo - ms-ordenes
 
 on:
   push:
     branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
 
 jobs:
   ci-build-and-test:
-    name: 1. Integracion Continua (Build, Test & Artifact)
+    name: 1. Integracion Continua (Build y Test con H2)
     runs-on: ubuntu-latest
 
     steps:
       - name: Descargar codigo del repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Java 21 (Amazon Corretto)
-        uses: actions/setup-java@v5
+      - name: Configurar Java 21 (Temurin)
+        uses: actions/setup-java@v4
         with:
-          distribution: 'corretto'
+          distribution: 'temurin'
           java-version: '21'
           cache: 'maven'
 
-      - name: Ejecutar pruebas unitarias (JUnit)
-        run: mvn test
+      - name: Ejecutar pruebas unitarias (JUnit + H2)
+        run: ./mvnw test
 
       - name: Empaquetar aplicacion (.jar)
-        run: mvn package -DskipTests
+        run: ./mvnw package -DskipTests
 
-      - name: Guardar artefacto compilado en GitHub
-        uses: actions/upload-artifact@v4
+  cd-docker-and-swarm:
+    name: 2. Publicar Imagen Docker (GHCR) y Desplegar en Swarm
+    needs: ci-build-and-test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Iniciar sesion en GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
         with:
-          name: microservicio-jar
-          path: target/*.jar
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
- #  -------------------------------------------------------------------------
- #  OPCIONAL: Descomenta este bloque cuando tengas AWS Academy encendido
- #  y los 3 Secrets (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN)
- #  -------------------------------------------------------------------------
-  cd-deploy-aws:
-     name: 2. Despliegue Continuo a AWS
-     needs: ci-build-and-test  # Solo se ejecuta si el paso 1 sale en verde
-     runs-on: ubuntu-latest
+      - name: Construir y subir imagen Docker a GHCR
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:1.0.0
 
-     steps:
-       - name: Descargar codigo del repositorio
-         uses: actions/checkout@v4
+      - name: Copiar docker-compose.yml al Manager de Swarm
+        if: ${{ secrets.SWARM_HOST != '' }}
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.SWARM_HOST }}
+          username: ${{ secrets.SWARM_USER }}
+          key: ${{ secrets.SWARM_SSH_KEY }}
+          source: "docker-compose.yml"
+          target: "~/ms-ordenes"
 
-       - name: Descargar artefacto .jar generado en el paso anterior
-         uses: actions/download-artifact@v4
-         with:
-           name: microservicio-jar
-           path: target/
-
-       - name: Configurar credenciales temporales de AWS Academy
-         uses: aws-actions/configure-aws-credentials@v4
-         with:
-           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-           aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
-           aws-region: us-east-1
-
-       - name: Desplegar a AWS Cloud (Serverless)
-         run: npx serverless@3.38.0 deploy --stage dev
+      - name: Desplegar Stack en Docker Swarm y verificar salud
+        if: ${{ secrets.SWARM_HOST != '' }}
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SWARM_HOST }}
+          username: ${{ secrets.SWARM_USER }}
+          key: ${{ secrets.SWARM_SSH_KEY }}
+          script: |
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            cd ~/ms-ordenes
+            docker stack deploy --with-registry-auth -c docker-compose.yml bodeganube
+            sleep 15
+            curl -f http://localhost:8082/actuator/health || exit 1
