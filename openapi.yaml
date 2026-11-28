@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: ms-ordenes
   description: Microservicio de órdenes de BodegaNube.
-  version: 0.0.1
+  version: 1.0.0
 servers:
   - url: /ordenes
 paths:

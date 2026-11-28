@@ -6,16 +6,26 @@ import cl.duoc.ms_ordenes.service.OrdenService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 
-import java.util.List;
-
+import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 class MsOrdenesApplicationTests {
+
+    @Autowired
+    private MockMvc mockMvc;
 
     @Autowired
     private OrdenService ordenService;
@@ -34,28 +44,39 @@ class MsOrdenesApplicationTests {
     }
 
     @Test
-    void crearOrden_esIdempotenteParaMismoPedidoYComercio() {
-        Orden primeraPeticion = new Orden();
-        primeraPeticion.setCodigoPedido("PED-1001");
-        primeraPeticion.setComercioId("COM-01");
+    void postOrden_esIdempotente_devuelve201YLuego200ConMismoId() throws Exception {
+        String payload = """
+                {
+                  "codigoPedido": "PED-1001",
+                  "comercioId": "COM-01"
+                }
+                """;
 
-        Orden ordenCreada = ordenService.crearOrden(primeraPeticion);
-        assertNotNull(ordenCreada.getId());
-        assertEquals("LISTA_PARA_PICKING", ordenCreada.getEstado());
+        // 1. Primer POST -> debe responder 201 Created
+        MvcResult primerResultado = mockMvc.perform(post("/api/v1/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.estado").value("LISTA_PARA_PICKING"))
+                .andReturn();
 
-        // Simula reintento de mensaje SQS desde Lambda con el mismo codigoPedido y comercioId
-        Orden reintentoSqs = new Orden();
-        reintentoSqs.setCodigoPedido("PED-1001");
-        reintentoSqs.setComercioId("COM-01");
+        String bodyPrimero = primerResultado.getResponse().getContentAsString();
+        String idCreado = com.jayway.jsonpath.JsonPath.read(bodyPrimero, "$.id");
 
-        Orden ordenDuplicada = ordenService.crearOrden(reintentoSqs);
+        // 2. Segundo POST con el mismo pedido -> debe responder 200 OK y el mismo id
+        mockMvc.perform(post("/api/v1/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(idCreado))
+                .andExpect(jsonPath("$.codigoPedido").value("PED-1001"));
 
-        assertEquals(ordenCreada.getId(), ordenDuplicada.getId());
         assertEquals(1, ordenRepository.count(), "No debe duplicar la orden ante reintentos");
     }
 
     @Test
-    void obtenerOrdenesDisponibles_retornaSoloListasParaPicking() {
+    void getOrdenesDisponibles_retorna200YSoloListasParaPicking() throws Exception {
         Orden disponible = new Orden();
         disponible.setCodigoPedido("PED-2001");
         disponible.setComercioId("COM-01");
@@ -67,10 +88,10 @@ class MsOrdenesApplicationTests {
         enProceso.setEstado("EN_PICKING");
         ordenRepository.save(enProceso);
 
-        List<Orden> disponibles = ordenService.obtenerOrdenesDisponibles();
-
-        assertEquals(1, disponibles.size());
-        assertEquals("PED-2001", disponibles.get(0).getCodigoPedido());
-        assertEquals("LISTA_PARA_PICKING", disponibles.get(0).getEstado());
+        mockMvc.perform(get("/api/v1/ordenes/disponibles"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].codigoPedido").value("PED-2001"))
+                .andExpect(jsonPath("$[0].estado").value("LISTA_PARA_PICKING"));
     }
 }
