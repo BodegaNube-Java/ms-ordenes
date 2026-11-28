@@ -2,7 +2,8 @@ package cl.duoc.ms_ordenes.controller;
 
 import cl.duoc.ms_ordenes.model.Orden;
 import cl.duoc.ms_ordenes.service.OrdenService;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -10,23 +11,33 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
 @RestController
-@RequestMapping("/ordenes")
+@RequestMapping("/api/v1/ordenes")
 @CrossOrigin(origins = "*")
+@RequiredArgsConstructor
 public class OrdenController {
 
-    @Autowired
-    private OrdenService ordenService;
-// Endpoint para recibir la orden e intentar reservar stock en ms-inventario
+    private final OrdenService ordenService;
+
     @PostMapping
-    public ResponseEntity<Orden> crearOrden(@RequestBody Orden orden) {
+    public ResponseEntity<Orden> crearOrden(@Valid @RequestBody Orden orden) {
         Orden nuevaOrden = ordenService.crearOrden(orden);
         return ResponseEntity.status(HttpStatus.CREATED).body(nuevaOrden);
     }
 
-// Endpoint que consultará el microservicio de Picking y Despacho
+    @GetMapping
+    public ResponseEntity<List<Orden>> listarOrdenes() {
+        return ResponseEntity.ok(ordenService.listarTodas());
+    }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<Orden> obtenerOrdenPorId(@PathVariable String id) {
+        return ordenService.obtenerPorId(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
     @GetMapping("/disponibles")
     public ResponseEntity<List<Orden>> obtenerOrdenesDisponibles() {
-        List<Orden> ordenes = ordenService.obtenerOrdenesDisponibles();
-        return ResponseEntity.ok(ordenes);
+        return ResponseEntity.ok(ordenService.obtenerOrdenesDisponibles());
     }
 }
