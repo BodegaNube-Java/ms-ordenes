@@ -14,22 +14,21 @@ public class OrdenService {
 
     private final OrdenRepository ordenRepository;
 
-    public Orden crearOrden(Orden orden) {
-        // 1. Control de Idempotencia: Verificar si el pedido ya existe para este comercio
+    public record ResultadoCreacion(Orden orden, boolean creada) {}
+
+    public ResultadoCreacion crearOrden(Orden orden) {
         Optional<Orden> ordenExistente = ordenRepository.findByCodigoPedidoAndComercioId(
                 orden.getCodigoPedido(),
                 orden.getComercioId()
         );
 
-        // Si la Lambda reintentó el mensaje SQS, devolvemos la orden ya creada sin duplicar
         if (ordenExistente.isPresent()) {
-            return ordenExistente.get();
+            return new ResultadoCreacion(ordenExistente.get(), false);
         }
 
-        // 2. Como la Lambda ya reservó el stock antes de llamar a ms-ordenes,
-        // la orden nace lista para despacho
         orden.setEstado("LISTA_PARA_PICKING");
-        return ordenRepository.save(orden);
+        Orden nueva = ordenRepository.save(orden);
+        return new ResultadoCreacion(nueva, true);
     }
 
     public List<Orden> listarTodas() {

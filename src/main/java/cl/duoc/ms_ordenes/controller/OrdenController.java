@@ -17,11 +17,13 @@ import java.util.List;
 public class OrdenController {
 
     private final OrdenService ordenService;
-
-    @PostMapping
+@PostMapping
     public ResponseEntity<Orden> crearOrden(@Valid @RequestBody Orden orden) {
-        Orden nuevaOrden = ordenService.crearOrden(orden);
-        return ResponseEntity.status(HttpStatus.CREATED).body(nuevaOrden);
+        OrdenService.ResultadoCreacion resultado = ordenService.crearOrden(orden);
+        if (resultado.creada()) {
+            return ResponseEntity.status(HttpStatus.CREATED).body(resultado.orden());
+        }
+        return ResponseEntity.ok(resultado.orden());
     }
 
     @GetMapping

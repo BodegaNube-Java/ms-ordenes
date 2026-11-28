@@ -6,7 +6,6 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,16 +35,6 @@ public class GlobalExceptionHandler {
         response.put("mensaje", "El JSON enviado en la petición es inválido");
 
         return ResponseEntity.badRequest().body(response);
-    }
-
-    @ExceptionHandler(WebClientResponseException.class)
-    public ResponseEntity<Map<String, Object>> handleWebClient(WebClientResponseException ex) {
-        Map<String, Object> response = new HashMap<>();
-        response.put("error", "ERROR_INVENTARIO");
-        response.put("mensaje", "Fallo en la comunicación con ms-inventario");
-        response.put("status", ex.getStatusCode().value());
-
-        return ResponseEntity.status(ex.getStatusCode()).body(response);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
