@@ -4,26 +4,34 @@ info:
   description: Microservicio de órdenes de BodegaNube.
   version: 1.0.0
 servers:
-  - url: /ordenes
+  - url: /api/v1/ordenes
 paths:
   /:
     get:
-      summary: Lista las órdenes del comercio autenticado.
+      summary: Lista todas las órdenes registradas.
       security:
         - bearerAuth: []
       responses:
         "200":
           description: Listado de órdenes.
     post:
-      summary: Crea una orden a partir de un aviso de venta procesado (uso interno).
+      summary: Crea una orden de forma idempotente (201 si es nueva, 200 si ya existe).
       responses:
         "201":
-          description: Orden creada.
-        "409":
-          description: Orden duplicada.
+          description: Orden creada correctamente.
+        "200":
+          description: La orden ya existía para ese código de pedido y comercio; retorna la orden existente sin duplicar.
+  /disponibles:
+    get:
+      summary: Lista las órdenes disponibles en estado LISTA_PARA_PICKING.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Listado de órdenes listas para picking.
   /{id}:
     get:
-      summary: Consulta el estado de una orden del comercio autenticado.
+      summary: Consulta el detalle y estado de una orden por su ID.
       security:
         - bearerAuth: []
       parameters:
