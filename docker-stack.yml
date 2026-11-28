@@ -1,0 +1,76 @@
+# Stack para Docker Swarm de ms-ordenes.
+# Desplegar: ./scripts/swarm.sh deploy ghcr.io/bodeganube-java/ms-ordenes:1.0.0
+version: "3.9"
+
+services:
+  ms-ordenes:
+    image: ${APP_IMAGE:-ghcr.io/bodeganube-java/ms-ordenes:latest}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ms_ordenes
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD_FILE: /run/secrets/ordenes_db_password
+      SERVER_PORT: "8082"
+    secrets:
+      - ordenes_db_password
+    ports:
+      - target: 8082
+        published: 8082
+        protocol: tcp
+        mode: ingress
+    networks:
+      - backend
+    depends_on:
+      - postgres
+    deploy:
+      mode: replicated
+      replicas: ${ORDENES_REPLICAS:-2}
+      update_config:
+        parallelism: 1
+        order: start-first
+        failure_action: rollback
+        delay: 10s
+      rollback_config:
+        parallelism: 1
+        order: stop-first
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 512M
+        reservations:
+          memory: 256M
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ms_ordenes
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/ordenes_db_password
+    secrets:
+      - ordenes_db_password
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - backend
+    deploy:
+      mode: replicated
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+secrets:
+  ordenes_db_password:
+    external: true
+
+networks:
+  backend:
+    driver: overlay
+    attachable: false
+
+volumes:
+  postgres-data:
