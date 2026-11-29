@@ -24,6 +24,9 @@ services:
     deploy:
       mode: replicated
       replicas: ${ORDENES_REPLICAS:-2}
+      placement:
+        preferences:
+          - spread: node.id
       update_config:
         parallelism: 1
         order: start-first

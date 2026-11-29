@@ -4,9 +4,9 @@ info:
   description: Microservicio de órdenes de BodegaNube.
   version: 1.0.0
 servers:
-  - url: /api/v1/ordenes
+  - url: /
 paths:
-  /:
+  /api/v1/ordenes:
     get:
       summary: Lista todas las órdenes registradas.
       security:
@@ -21,7 +21,7 @@ paths:
           description: Orden creada correctamente.
         "200":
           description: La orden ya existía para ese código de pedido y comercio; retorna la orden existente sin duplicar.
-  /disponibles:
+  /api/v1/ordenes/disponibles:
     get:
       summary: Lista las órdenes disponibles en estado LISTA_PARA_PICKING.
       security:
@@ -29,7 +29,7 @@ paths:
       responses:
         "200":
           description: Listado de órdenes listas para picking.
-  /{id}:
+  /api/v1/ordenes/{id}:
     get:
       summary: Consulta el detalle y estado de una orden por su ID.
       security:
