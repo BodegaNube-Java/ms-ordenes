@@ -21,8 +21,8 @@ import com.fasterxml.jackson.annotation.JsonManagedReference;
 @AllArgsConstructor
 public class Orden {
 
+    // Lo asigna OrdenService: el que envía la Lambda (mismo de la reserva) o uno nuevo
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private String id;
 
     @Column(name = "codigo_pedido", nullable = false)

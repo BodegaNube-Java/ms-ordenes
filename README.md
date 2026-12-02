@@ -49,6 +49,8 @@ Base: `/api/v1/ordenes`
 
 El par `codigoPedido` + `comercioId` es único (restricción `uk_codigo_pedido` en la tabla `ordenes`). Al recibir un `POST` repetido, el servicio no crea una segunda orden: responde `200` con la orden que ya existía. Por eso la Lambda distingue entre `201` (orden nueva) y `200` (ya existía), y ambos casos se consideran correctos.
 
+Esto también se cumple con dos `POST` iguales **al mismo tiempo** (SQS puede entregar un mensaje duplicado): el segundo choca con la restricción única, el servicio captura el error y responde `200` con la orden que creó el primero, en vez de un `500`.
+
 ### Estados
 
 | Estado | Significado |
@@ -65,6 +67,7 @@ El par `codigoPedido` + `comercioId` es único (restricción `uk_codigo_pedido` 
 curl -i -X POST http://localhost:8082/api/v1/ordenes \
   -H "Content-Type: application/json" \
   -d '{
+        "id": "<uuid-opcional>",
         "codigoPedido": "PED-1001",
         "comercioId": "COM-01",
         "items": [
@@ -73,9 +76,11 @@ curl -i -X POST http://localhost:8082/api/v1/ordenes \
       }'
 ```
 
-La respuesta devuelve la entidad `Orden` con los campos `id`, `codigoPedido`, `comercioId`, `estado`, `numeroSeguimiento`, `version`, `items`, `createdAt` y `updatedAt`. El `estado` inicial es `LISTA_PARA_PICKING`.
+El cuerpo se valida con `OrdenCreateRequestDto`: `codigoPedido`, `comercioId` e `items` son obligatorios, y cada ítem necesita `productoId` y una `cantidad` de al menos 1. Si falta algo, responde `400`.
 
-El campo `id` lo genera el servicio (`GenerationType.UUID`). Ese es el id que la Lambda envía a `ms-picking-service`.
+La respuesta (`OrdenResponseDto`) trae `id`, `codigoPedido`, `comercioId`, `estado`, `numeroSeguimiento`, `items` y `createdAt`. El `estado` inicial es `LISTA_PARA_PICKING`.
+
+**El campo `id` es opcional.** La Lambda envía el mismo `ordenId` con que reservó el stock en ms-inventario, así la orden, la reserva y picking comparten un solo id, y el descuento de stock (`PATCH /api/v1/inventario/{productoId}/descuento`) funciona con el id de la orden. Debe ser un UUID (si no, responde `400`). Si no viene, el servicio genera uno.
 
 ---
 
@@ -191,6 +196,5 @@ Actuator expone `health` e `info`, con sondas de liveness y readiness habilitada
 ## Limitaciones conocidas
 
 - **Sin autenticación.** El servicio no valida JWT. El `@CrossOrigin(origins = "*")` del controlador permite cualquier origen. La validación de acceso queda pendiente en el API Gateway.
-- **Id de orden distinto al de la reserva.** El id de la orden lo genera el servicio (UUID aleatorio), mientras que la reserva de stock usa un UUID determinístico derivado de `comercioId` y `codigoPedido`. Ambos ids no coinciden, aunque la deduplicación sigue funcionando porque se basa en el par `codigoPedido` + `comercioId`.
-- **Entidades en la API.** El controlador usa la entidad `Orden` como cuerpo de la petición en lugar de los DTO. Además, `ItemOrden` tiene una referencia de vuelta a `Orden` (`@ManyToOne`); hay que verificar que la serialización JSON no entre en un bucle al devolver una orden con ítems.
+- **Entidades en los `GET`.** El `POST` ya usa DTO, pero los `GET` todavía devuelven la entidad `Orden`. La referencia de vuelta de `ItemOrden` está marcada con `@JsonBackReference`, así que la serialización no entra en bucle.
 - **Sin base administrada.** En Swarm, PostgreSQL corre dentro del stack, no en RDS.
