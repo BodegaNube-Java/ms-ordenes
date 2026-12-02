@@ -1,5 +1,7 @@
 package cl.duoc.ms_ordenes;
 
+import cl.duoc.ms_ordenes.dto.ItemOrdenDto;
+import cl.duoc.ms_ordenes.dto.OrdenCreateRequestDto;
 import cl.duoc.ms_ordenes.model.Orden;
 import cl.duoc.ms_ordenes.repository.OrdenRepository;
 import cl.duoc.ms_ordenes.service.OrdenService;
@@ -12,6 +14,9 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+
+import java.util.List;
+import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -48,7 +53,8 @@ class MsOrdenesApplicationTests {
         String payload = """
                 {
                   "codigoPedido": "PED-1001",
-                  "comercioId": "COM-01"
+                  "comercioId": "COM-01",
+                  "items": [{ "productoId": "7f1c2a3e-1111-4a2b-9c3d-000000000001", "cantidad": 2 }]
                 }
                 """;
 
@@ -76,13 +82,61 @@ class MsOrdenesApplicationTests {
     }
 
     @Test
+    void postOrden_conIdLoUsaComoIdDeLaOrden() throws Exception {
+        String id = UUID.randomUUID().toString();
+        String payload = """
+                {
+                  "id": "%s",
+                  "codigoPedido": "PED-3001",
+                  "comercioId": "COM-01",
+                  "items": [{ "productoId": "7f1c2a3e-1111-4a2b-9c3d-000000000001", "cantidad": 1 }]
+                }
+                """.formatted(id);
+
+        mockMvc.perform(post("/api/v1/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(id));
+    }
+
+    @Test
+    void postOrden_conIdQueNoEsUuidDevuelve400() throws Exception {
+        String payload = """
+                {
+                  "id": "no-es-uuid",
+                  "codigoPedido": "PED-3002",
+                  "comercioId": "COM-01",
+                  "items": [{ "productoId": "7f1c2a3e-1111-4a2b-9c3d-000000000001", "cantidad": 1 }]
+                }
+                """;
+
+        mockMvc.perform(post("/api/v1/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void postOrden_sinItemsDevuelve400() throws Exception {
+        String payload = """
+                { "codigoPedido": "PED-3003", "comercioId": "COM-01" }
+                """;
+
+        mockMvc.perform(post("/api/v1/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void getOrdenesDisponibles_retorna200YSoloListasParaPicking() throws Exception {
-        Orden disponible = new Orden();
-        disponible.setCodigoPedido("PED-2001");
-        disponible.setComercioId("COM-01");
-        ordenService.crearOrden(disponible);
+        ordenService.crearOrden(new OrdenCreateRequestDto(
+                null, "PED-2001", "COM-01",
+                List.of(new ItemOrdenDto("7f1c2a3e-1111-4a2b-9c3d-000000000001", 1))));
 
         Orden enProceso = new Orden();
+        enProceso.setId(UUID.randomUUID().toString());
         enProceso.setCodigoPedido("PED-2002");
         enProceso.setComercioId("COM-01");
         enProceso.setEstado("EN_PICKING");
