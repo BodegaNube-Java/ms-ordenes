@@ -7,6 +7,9 @@ import jakarta.validation.constraints.NotEmpty;
 import java.util.List;
 
 public record OrdenCreateRequestDto(
+    // Opcional: la Lambda envía el mismo ordenId con que reservó el stock
+    String id,
+
     @NotBlank(message = "El ID de la orden externa es obligatorio")
     String codigoPedido,
 
